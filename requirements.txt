@@ -1,0 +1,23 @@
+# Runtime dependencies - what the application needs to RUN.
+#
+# This file is deliberately short. Every package installed into a container
+# image is additional attack surface and another thing to patch, so the image
+# gets only these three and nothing else. Test tooling lives in
+# requirements-dev.txt and is never installed into the runtime image.
+#
+# Versions are pinned to a compatible range rather than an exact version:
+# the lower bound is the version whose features this project relies on, and
+# the upper bound stops an unreviewed major release from arriving silently.
+
+# Cryptographic primitives: Ed25519 signature verification and SHA-256.
+# This is the only security-critical dependency. It is deliberately NOT
+# reimplemented in this project -- rolling your own crypto is how you get
+# subtly broken crypto.
+cryptography>=45.0,<47.0
+
+# Web framework serving the dashboard and JSON API.
+Flask>=3.0,<4.0
+
+# Production WSGI server. Flask's built-in server is a development tool and
+# is not used to serve this application in a container.
+gunicorn>=23.0,<24.0

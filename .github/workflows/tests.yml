@@ -1,4 +1,13 @@
-name: Python tests
+name: Tests and container build
+
+# Runs on every push and pull request to main. Two independent jobs:
+#   test   - the full pytest suite plus a real end-to-end campaign run
+#   docker - proves the container image actually builds and serves traffic
+#
+# The docker job is the one that catches the failures unit tests cannot:
+# a missing dependency in requirements.txt, a path that only resolves on the
+# developer's machine, or a non-root user that cannot write the evidence
+# volume. Those only appear when the image is really built and really started.
 
 on:
   push:
@@ -6,8 +15,20 @@ on:
   pull_request:
     branches: [main]
 
+# Cancel an in-progress run when a newer commit arrives on the same branch.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
+  # ===========================================================================
+  # Python tests
+  # ===========================================================================
   test:
+    name: Python tests
     runs-on: ubuntu-latest
 
     steps:
@@ -18,9 +39,170 @@ jobs:
         uses: actions/setup-python@v5
         with:
           python-version: "3.13"
+          cache: pip
+          cache-dependency-path: |
+            requirements.txt
+            requirements-dev.txt
 
-      - name: Install test dependencies
-        run: python -m pip install --upgrade pip -r requirements-dev.txt
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
 
-      - name: Run regression suite
+      - name: Run the full regression suite
         run: python -m pytest -q
+
+      # Executing the campaign end to end in CI proves the engine still runs
+      # outside a test harness and that all 54 cases complete.
+      - name: Execute the full 54-case campaign
+        run: python -m bms_security_lab.main --code-version "ci-${{ github.sha }}"
+
+      - name: Verify campaign evidence and hash chain
+        run: |
+          python - <<'PY'
+          import json, sys
+          from pathlib import Path
+          from bms_security_lab.evidence_report import EvidenceStore
+
+          evidence_dir = Path("bms_security_lab/evidence/runs")
+
+          # Loading raises if the previous-hash links or record hashes fail.
+          store = EvidenceStore(evidence_dir / "evidence.jsonl")
+          assert store.verify_chain(), "Evidence hash chain failed verification"
+          assert len(store.records) == 54, f"Expected 54 records, got {len(store.records)}"
+
+          report = json.loads((evidence_dir / "campaign_evidence.json").read_text())
+          assert report["record_count"] == 54, "campaign_evidence.json record_count mismatch"
+
+          statuses = {}
+          for record in store.records:
+              statuses[record.status] = statuses.get(record.status, 0) + 1
+          assert statuses.get("ERROR") == 1, "Expected exactly one isolated ERROR case"
+
+          print(f"Chain verified. 54 records. Statuses: {statuses}")
+          print(f"Campaign digest: {store.campaign_digest()}")
+          PY
+
+      # Confirms the dashboard API answers correctly against that evidence,
+      # using the same health endpoint the container probes use.
+      - name: Smoke-test the dashboard API
+        run: |
+          python - <<'PY'
+          from bms_security_lab.web.app import create_app
+
+          client = create_app(evidence_dir="bms_security_lab/evidence/runs").test_client()
+
+          health = client.get("/api/health")
+          assert health.status_code == 200, health.status_code
+          assert health.get_json()["evidence"] == "available"
+
+          summary = client.get("/api/summary").get_json()
+          assert summary["completed_cases"] == 54, summary["completed_cases"]
+          assert summary["chain_verified"] is True
+          assert summary["unexpected_results"] == 0
+
+          page = client.get("/")
+          assert page.status_code == 200
+          assert b"synthetic data only" in page.data, "Simulation disclosure missing"
+
+          print("API smoke test passed.")
+          PY
+
+  # ===========================================================================
+  # Container image build and runtime verification
+  # ===========================================================================
+  docker:
+    name: Container build and health check
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build the image
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          # Load into the local daemon so the next steps can run it. The image
+          # is never pushed to a registry from CI.
+          load: true
+          push: false
+          tags: bms-validation-lab:ci
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # The image must run as UID 10001. A root container would be a real
+      # security regression, so CI fails rather than warns.
+      - name: Verify the container does not run as root
+        run: |
+          UID_OUT=$(docker run --rm --entrypoint sh bms-validation-lab:ci -c 'id -u')
+          echo "Container UID: $UID_OUT"
+          if [ "$UID_OUT" != "10001" ]; then
+            echo "::error::Container runs as UID $UID_OUT, expected 10001"
+            exit 1
+          fi
+
+      - name: Start the container
+        run: |
+          docker run -d --name bms-test \
+            -p 8085:8080 \
+            -v bms_ci_evidence:/evidence \
+            bms-validation-lab:ci
+
+      - name: Wait for the health check to report healthy
+        run: |
+          for i in $(seq 1 30); do
+            STATUS=$(docker inspect --format='{{.State.Health.Status}}' bms-test 2>/dev/null || echo starting)
+            echo "Attempt $i: $STATUS"
+            if [ "$STATUS" = "healthy" ]; then
+              echo "Container reported healthy."
+              exit 0
+            fi
+            if [ "$STATUS" = "unhealthy" ]; then
+              echo "::error::Container reported unhealthy"
+              docker logs bms-test
+              exit 1
+            fi
+            sleep 3
+          done
+          echo "::error::Container did not become healthy within 90 seconds"
+          docker logs bms-test
+          exit 1
+
+      - name: Verify the API responds over HTTP
+        run: |
+          curl --fail --silent --show-error http://localhost:8085/api/health | tee /tmp/health.json
+          echo
+          python -c "import json;d=json.load(open('/tmp/health.json'));assert d['status']=='ok',d;print('Health OK')"
+          curl --fail --silent --show-error -o /dev/null http://localhost:8085/
+          echo "Dashboard page served."
+
+      # Runs a campaign inside the container and confirms the evidence it
+      # writes to the mounted volume is complete and verifiable.
+      - name: Run a campaign inside the container
+        run: |
+          curl --fail --silent --show-error -X POST http://localhost:8085/api/run -o /tmp/run.json
+          python -c "import json;d=json.load(open('/tmp/run.json'));assert d['exit_code']==0,d;print('Campaign completed in container')"
+
+          curl --fail --silent http://localhost:8085/api/summary -o /tmp/summary.json
+          python - <<'PY'
+          import json
+          summary = json.load(open("/tmp/summary.json"))
+          assert summary["completed_cases"] == 54, summary["completed_cases"]
+          assert summary["chain_verified"] is True, "Chain failed inside container"
+          assert summary["source"] == "runtime", summary["source"]
+          print(f"Container evidence verified. Digest: {summary['campaign_digest']}")
+          PY
+
+      - name: Show container logs
+        if: always()
+        run: docker logs bms-test || true
+
+      - name: Tear down
+        if: always()
+        run: |
+          docker rm -f bms-test || true
+          docker volume rm bms_ci_evidence || true

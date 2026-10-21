@@ -1,0 +1,72 @@
+# Files excluded from the Docker build context.
+#
+# Two reasons this file matters:
+#   1. Size. A smaller context uploads to the daemon faster and produces
+#      smaller layers.
+#   2. Security. Anything listed here CANNOT end up in the image, even by
+#      accident. The key and certificate patterns below are the important
+#      ones: a private key copied into an image is published to everyone who
+#      can pull that image, and deleting it in a later layer does not remove
+#      it from the earlier one.
+
+# --- Secrets. Never in an image, under any circumstances. ---
+*.pem
+*.key
+*.p12
+*.pfx
+*.crt
+private_keys/
+.env
+.env.*
+secrets/
+
+# --- Version control ---
+.git
+.gitignore
+.github
+
+# --- Python build and cache artifacts ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# --- Virtual environments ---
+.venv/
+venv/
+env/
+
+# --- Tests. The runtime image does not run the test suite. ---
+bms_security_lab/test_*.py
+requirements-dev.txt
+
+# --- Runtime evidence. Supplied by the mounted volume, not baked in. ---
+bms_security_lab/evidence/runs/
+**/checkpoint.json
+**/*.stale.*
+
+# --- Documentation and media, not needed at runtime ---
+README.md
+USER_TESTING.md
+screenshots/
+docs/
+*.md
+!bms_security_lab/docs/*.md
+
+# --- Editor and OS noise ---
+.vs/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# --- Container and orchestration files themselves ---
+Dockerfile
+.dockerignore
+docker-compose.yml
+docker-compose.*.yml
+k8s/

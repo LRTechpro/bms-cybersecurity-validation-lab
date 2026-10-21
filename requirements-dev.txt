@@ -1,2 +1,13 @@
+# Development and test dependencies.
+#
+# Installs everything in requirements.txt plus the test tooling. Nothing here
+# is installed into the runtime container image: a test framework inside a
+# production image is unnecessary attack surface.
+#
+#   Local development:   python -m pip install -r requirements-dev.txt
+#   Container runtime:   python -m pip install -r requirements.txt
+
+-r requirements.txt
+
+# Test runner for the regression suite and the API tests.
 pytest>=8.0,<10.0
-cryptography>=45.0,<47.0

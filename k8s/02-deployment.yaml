@@ -1,0 +1,151 @@
+# Deployment for the dashboard and API.
+#
+# REPLICA COUNT IS 1 ON PURPOSE
+# -----------------------------
+# This is not an oversight and not a scaling limitation to apologize for. Two
+# constraints make a single replica the correct choice here:
+#
+#   1. The evidence PVC is ReadWriteOnce, so it attaches to one node.
+#   2. The campaign writes a hash-chained evidence file. Two replicas running
+#      campaigns against the same volume would interleave appends and corrupt
+#      the chain. The application already serializes runs inside one process
+#      (see CampaignService._run_lock), but that lock does not span pods.
+#
+# Scaling the read path would mean separating the run path from it, which is a
+# real design change rather than a replica-count change.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: bms-dashboard
+  namespace: bms-lab
+  labels:
+    app.kubernetes.io/name: bms-validation-lab
+    app.kubernetes.io/component: dashboard
+spec:
+  replicas: 1
+  strategy:
+    # Recreate, not RollingUpdate: with a ReadWriteOnce volume the new pod
+    # cannot attach until the old one has released it, so a rolling update
+    # would stall with the new pod stuck in ContainerCreating.
+    type: Recreate
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: bms-validation-lab
+      app.kubernetes.io/component: dashboard
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bms-validation-lab
+        app.kubernetes.io/component: dashboard
+    spec:
+      # ---------------------------------------------------------------
+      # Pod-level security context
+      # ---------------------------------------------------------------
+      securityContext:
+        # Matches the UID/GID created in the Dockerfile.
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        # fsGroup makes the mounted volume group-writable by the app user.
+        # Without it the pod starts but cannot write evidence.
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: dashboard
+          image: bms-validation-lab:1.0
+          # Never for a locally built image: with Always, the kubelet would try
+          # to pull from a registry and fail with ErrImagePull because this
+          # image only exists in the local Docker daemon.
+          imagePullPolicy: Never
+
+          ports:
+            - name: http
+              containerPort: 8080
+              protocol: TCP
+
+          env:
+            - name: BMS_EVIDENCE_DIR
+              value: /evidence
+
+          # ---------------------------------------------------------------
+          # Container-level security context
+          # ---------------------------------------------------------------
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            capabilities:
+              drop:
+                - ALL
+
+          # ---------------------------------------------------------------
+          # Probes
+          # ---------------------------------------------------------------
+          # Readiness gates traffic: the Service sends no requests until this
+          # passes. Liveness restarts a wedged process.
+          #
+          # /api/health deliberately returns 200 when evidence is absent. A
+          # fresh pod with an empty volume is healthy -- it simply has not run
+          # a campaign yet. Treating "no evidence" as unhealthy would
+          # crash-loop the pod before anyone could press Run.
+          readinessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          livenessProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            initialDelaySeconds: 15
+            periodSeconds: 20
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          # startupProbe gives a slow start up to 60s (12 x 5s) before the
+          # liveness probe begins, so a cold start is never mistaken for a hang.
+          startupProbe:
+            httpGet:
+              path: /api/health
+              port: http
+            periodSeconds: 5
+            failureThreshold: 12
+
+          # ---------------------------------------------------------------
+          # Resources
+          # ---------------------------------------------------------------
+          # requests = what the scheduler reserves. limits = the hard ceiling.
+          # Exceeding the memory limit kills the container; exceeding the CPU
+          # limit throttles it.
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+
+          volumeMounts:
+            # Durable evidence storage.
+            - name: evidence
+              mountPath: /evidence
+            # With readOnlyRootFilesystem the process still needs somewhere to
+            # write temporary files. An emptyDir supplies that without making
+            # the application code writable.
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: evidence
+          persistentVolumeClaim:
+            claimName: bms-evidence
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

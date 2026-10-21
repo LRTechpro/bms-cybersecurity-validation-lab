@@ -1,0 +1,102 @@
+# Job that runs the validation campaign to completion.
+#
+# WHY A JOB AND NOT A DEPLOYMENT
+# ------------------------------
+# A campaign is a task that finishes. A Deployment would restart it forever;
+# a Job runs it once, records whether it succeeded, and stops. This is the
+# Kubernetes-native way to express "run this batch workload, then be done".
+#
+# The Job writes into the same PersistentVolumeClaim the dashboard reads from,
+# so a campaign run here appears in the dashboard without any coupling between
+# the two workloads beyond the shared volume.
+#
+# IMPORTANT: run this while the dashboard pod is on the same node (on Docker
+# Desktop there is only one node, so this is automatic). With a ReadWriteOnce
+# volume, a Job scheduled to a different node would stay Pending.
+#
+# RUN IT:
+#     kubectl apply -f k8s/04-campaign-job.yaml
+#     kubectl wait --for=condition=complete --timeout=300s job/bms-campaign -n bms-lab
+#     kubectl logs job/bms-campaign -n bms-lab
+#
+# RE-RUN IT (a completed Job is immutable, so delete it first):
+#     kubectl delete job bms-campaign -n bms-lab
+#     kubectl apply -f k8s/04-campaign-job.yaml
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: bms-campaign
+  namespace: bms-lab
+  labels:
+    app.kubernetes.io/name: bms-validation-lab
+    app.kubernetes.io/component: campaign
+spec:
+  # Retry at most twice if the pod fails outright.
+  backoffLimit: 2
+  # Clean the Job up an hour after it finishes, so repeated runs do not leave
+  # completed Jobs accumulating in the namespace.
+  ttlSecondsAfterFinished: 3600
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: bms-validation-lab
+        app.kubernetes.io/component: campaign
+    spec:
+      # Never restart the pod in place: the campaign checkpoints its progress
+      # to the volume and is resumed deliberately, not by a silent restart.
+      restartPolicy: Never
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: campaign
+          image: bms-validation-lab:1.0
+          imagePullPolicy: Never
+
+          # Override the image's gunicorn CMD: this pod runs the campaign CLI
+          # directly and exits when it is finished.
+          command:
+            - python
+            - -m
+            - bms_security_lab.main
+            - --output-dir
+            - /evidence
+            - --code-version
+            - k8s-job
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            runAsNonRoot: true
+            runAsUser: 10001
+            capabilities:
+              drop:
+                - ALL
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+
+          volumeMounts:
+            - name: evidence
+              mountPath: /evidence
+            - name: tmp
+              mountPath: /tmp
+
+      volumes:
+        - name: evidence
+          persistentVolumeClaim:
+            claimName: bms-evidence
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

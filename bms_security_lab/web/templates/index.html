@@ -1,0 +1,343 @@
+<!DOCTYPE html>
+<!--
+  BMS Cybersecurity Validation Lab - dashboard shell.
+
+  This page is rendered empty and filled by static/js/dashboard.js, which
+  fetches /api/evidence. That means the browser displays exactly what the API
+  returns, with no numbers written into the HTML that could drift out of sync
+  with the real campaign evidence.
+
+  Accessibility notes for anyone editing this file:
+    * Every interactive control has a visible label or an aria-label.
+    * Live regions (aria-live) announce campaign status changes to screen readers.
+    * The results table uses real <th scope> headers, not styled divs.
+    * Focus states are defined in the stylesheet and must not be removed.
+-->
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>BMS Cybersecurity Validation Lab</title>
+  <meta name="description"
+        content="Simulation-only validation platform that converts battery management system cybersecurity risks into automated tests and tamper-evident evidence.">
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/dashboard.css') }}">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><rect width='100' height='100' rx='20' fill='%230a1220'/><path d='M50 18 L78 30 V52 C78 68 66 78 50 84 C34 78 22 68 22 52 V30 Z' fill='none' stroke='%2322d3ee' stroke-width='7'/></svg>">
+</head>
+<body>
+
+<!-- Skip link: first tab stop, lets keyboard users jump past the header. -->
+<a class="skip-link" href="#main-content">Skip to dashboard content</a>
+
+<!-- ============================================================
+     SIMULATION BANNER
+     Required disclosure. This must stay visible at the top of the
+     page: the project simulates a BMS and uses synthetic data only.
+     ============================================================ -->
+<div class="sim-banner" role="note">
+  <span class="sim-banner__tag">Simulation</span>
+  <p class="sim-banner__text">
+    This platform runs a <strong>simulated</strong> battery management system using
+    <strong>synthetic data only</strong>. It is not connected to any vehicle, battery, or
+    production system, and it is not a certified compliance tool.
+  </p>
+</div>
+
+<header class="masthead">
+  <div class="masthead__inner">
+    <div class="masthead__identity">
+      <!-- Inline SVG shield mark: no external image request, so the strict
+           Content-Security-Policy needs no extra img-src entry. -->
+      <svg class="masthead__mark" viewBox="0 0 100 100" aria-hidden="true" focusable="false">
+        <path d="M50 10 L84 24 V52 C84 72 70 85 50 92 C30 85 16 72 16 52 V24 Z"
+              fill="none" stroke="currentColor" stroke-width="6" stroke-linejoin="round"/>
+        <path d="M54 32 L38 54 H50 L46 70 L62 48 H50 Z" fill="currentColor"/>
+      </svg>
+      <div>
+        <h1 class="masthead__title">BMS Cybersecurity Validation Lab</h1>
+        <p class="masthead__subtitle">
+          Risk-driven test campaign with tamper-evident evidence
+        </p>
+      </div>
+    </div>
+
+    <div class="masthead__actions">
+      <button type="button" id="run-campaign" class="btn btn--primary">
+        <span class="btn__spinner" aria-hidden="true"></span>
+        <span id="run-campaign-label">Run campaign</span>
+      </button>
+      <a href="/api/evidence/download" id="download-evidence" class="btn btn--ghost"
+         download="bms_campaign_evidence.json">
+        Download evidence (JSON)
+      </a>
+    </div>
+  </div>
+
+  <!-- Announces run progress and errors to assistive technology. -->
+  <div id="action-status" class="action-status" role="status" aria-live="polite"></div>
+</header>
+
+<main id="main-content" class="layout">
+
+  <!-- Shown only when the API cannot provide evidence. -->
+  <section id="error-panel" class="error-panel" role="alert" hidden>
+    <h2 class="error-panel__title" id="error-title">Evidence unavailable</h2>
+    <p class="error-panel__message" id="error-message"></p>
+    <p class="error-panel__hint" id="error-hint"></p>
+  </section>
+
+  <div id="dashboard-body" hidden>
+
+    <!-- ========================================================
+         WHAT THIS IS - plain language for non-technical readers
+         ======================================================== -->
+    <section class="explainer" aria-labelledby="explainer-heading">
+      <h2 id="explainer-heading" class="explainer__heading">What this dashboard shows</h2>
+      <p class="explainer__body">
+        A battery management system is the computer that keeps an electric vehicle's
+        battery safe. This project asks a simple question: <em>if someone attacked that
+        computer, would its defenses hold?</em> It runs
+        <strong><span data-bind="total_cases">54</span> automated security tests</strong>
+        against a simulated battery system and records the result of every one in a
+        tamper-evident log. Each test traces back to a documented risk, so the evidence
+        below shows not just <em>what</em> passed, but <em>which risk it was defending against</em>.
+      </p>
+    </section>
+
+    <!-- ========================================================
+         CAMPAIGN HEADER - identity and integrity of this run
+         ======================================================== -->
+    <section class="campaign-bar" aria-labelledby="campaign-heading">
+      <h2 id="campaign-heading" class="visually-hidden">Campaign identity and integrity</h2>
+
+      <div class="campaign-bar__block">
+        <span class="campaign-bar__label">Campaign</span>
+        <span class="campaign-bar__value mono" data-bind="campaign_id">&mdash;</span>
+      </div>
+
+      <div class="campaign-bar__block">
+        <span class="campaign-bar__label">Code version</span>
+        <span class="campaign-bar__value mono" data-bind="code_version">&mdash;</span>
+      </div>
+
+      <div class="campaign-bar__block">
+        <span class="campaign-bar__label">Environment</span>
+        <span class="campaign-bar__value mono" data-bind="environment">&mdash;</span>
+      </div>
+
+      <div class="campaign-bar__block campaign-bar__block--grow">
+        <span class="campaign-bar__label">
+          Campaign digest
+          <span class="hint" title="A single fingerprint covering every test result in this campaign.">&#9432;</span>
+        </span>
+        <span class="campaign-bar__value mono campaign-bar__digest" data-bind="campaign_digest">&mdash;</span>
+      </div>
+
+      <div class="campaign-bar__block campaign-bar__block--chain">
+        <span class="campaign-bar__label">Evidence chain</span>
+        <span id="chain-status" class="chain-pill">&mdash;</span>
+      </div>
+    </section>
+
+    <!-- Source note: tells the viewer whether they are looking at the
+         committed released record or evidence from a run they triggered. -->
+    <p id="source-note" class="source-note"></p>
+
+    <!-- ========================================================
+         KPI ROW
+         ======================================================== -->
+    <section class="kpi-grid" aria-labelledby="kpi-heading">
+      <h2 id="kpi-heading" class="section-heading">Campaign results</h2>
+
+      <div class="kpi-grid__items">
+        <article class="kpi kpi--primary">
+          <p class="kpi__label">Cases completed</p>
+          <p class="kpi__value">
+            <span data-bind="completed_cases">0</span><span class="kpi__of">/<span data-bind="total_cases">54</span></span>
+          </p>
+          <div class="kpi__meter" role="img" aria-label="Campaign completion progress">
+            <div class="kpi__meter-fill" id="completion-meter"></div>
+          </div>
+          <p class="kpi__note">Every planned test executed and recorded</p>
+        </article>
+
+        <article class="kpi kpi--pass">
+          <p class="kpi__label">Expected outcomes matched</p>
+          <p class="kpi__value" data-bind="expected_matches">0</p>
+          <p class="kpi__note">
+            Result equalled the designed expectation. A test designed to fail and
+            that failed counts here.
+          </p>
+        </article>
+
+        <article class="kpi kpi--warn">
+          <p class="kpi__label">Unexpected outcomes</p>
+          <p class="kpi__value" data-bind="unexpected_results">0</p>
+          <p class="kpi__note">Behaviour that did not match the design. Zero is the goal.</p>
+        </article>
+
+        <article class="kpi kpi--error">
+          <p class="kpi__label">Isolated ERROR cases</p>
+          <p class="kpi__value" data-bind="error_cases">0</p>
+          <p class="kpi__note">
+            A deliberate crash test. It proves one broken test cannot take down the
+            campaign.
+          </p>
+        </article>
+
+        <article class="kpi kpi--open">
+          <p class="kpi__label">Open findings</p>
+          <p class="kpi__value" data-bind="open_findings">0</p>
+          <p class="kpi__note">Security issues still awaiting a passing retest</p>
+        </article>
+
+        <article class="kpi kpi--closed">
+          <p class="kpi__label">Closed findings</p>
+          <p class="kpi__value" data-bind="closed_findings">0</p>
+          <p class="kpi__note">Fixed, retested, and verified closed</p>
+        </article>
+      </div>
+    </section>
+
+    <div class="split">
+
+      <!-- ======================================================
+           RESULTS BY CATEGORY
+           ====================================================== -->
+      <section class="panel" aria-labelledby="category-heading">
+        <div class="panel__head">
+          <h2 id="category-heading" class="panel__title">Results by security category</h2>
+          <p class="panel__subtitle">Which part of the system each test exercised</p>
+        </div>
+        <div class="panel__body">
+          <ul class="category-list" id="category-list"></ul>
+        </div>
+      </section>
+
+      <!-- ======================================================
+           FINDING LIFECYCLE
+           ====================================================== -->
+      <section class="panel" aria-labelledby="finding-heading">
+        <div class="panel__head">
+          <h2 id="finding-heading" class="panel__title">Finding, remediation, and retest</h2>
+          <p class="panel__subtitle">
+            A security issue stays open until a new test proves the fix works
+          </p>
+        </div>
+        <div class="panel__body">
+          <div id="finding-list"></div>
+        </div>
+      </section>
+    </div>
+
+    <!-- ========================================================
+         CRYPTOGRAPHIC CONTROLS
+         ======================================================== -->
+    <section class="panel" aria-labelledby="crypto-heading">
+      <div class="panel__head">
+        <h2 id="crypto-heading" class="panel__title">Cryptographic controls</h2>
+        <p class="panel__subtitle">
+          The mechanisms that make firmware trustworthy and evidence tamper-evident
+        </p>
+      </div>
+      <div class="panel__body">
+        <div class="crypto-grid" id="crypto-grid"></div>
+      </div>
+    </section>
+
+    <!-- ========================================================
+         EVIDENCE TABLE
+         ======================================================== -->
+    <section class="panel panel--table" aria-labelledby="results-heading">
+      <div class="panel__head">
+        <h2 id="results-heading" class="panel__title">Campaign evidence</h2>
+        <p class="panel__subtitle">
+          Every executed test, with the risk and requirement it traces to
+        </p>
+      </div>
+
+      <!-- Filter controls. Each is individually labelled for accessibility. -->
+      <div class="filters">
+        <div class="filters__field filters__field--search">
+          <label class="filters__label" for="filter-search">Search</label>
+          <input type="search" id="filter-search" class="filters__input"
+                 placeholder="Test ID, scenario, TARA, requirement, control&hellip;"
+                 autocomplete="off">
+        </div>
+
+        <div class="filters__field">
+          <label class="filters__label" for="filter-category">Category</label>
+          <select id="filter-category" class="filters__input">
+            <option value="">All categories</option>
+          </select>
+        </div>
+
+        <div class="filters__field">
+          <label class="filters__label" for="filter-status">Status</label>
+          <select id="filter-status" class="filters__input">
+            <option value="">All statuses</option>
+            <option value="PASS">PASS</option>
+            <option value="FAIL">FAIL</option>
+            <option value="ERROR">ERROR</option>
+          </select>
+        </div>
+
+        <div class="filters__field filters__field--action">
+          <button type="button" id="filter-reset" class="btn btn--quiet">Reset filters</button>
+        </div>
+      </div>
+
+      <p class="filters__count" id="filter-count" role="status" aria-live="polite"></p>
+
+      <div class="table-scroll">
+        <table class="results" id="results-table">
+          <caption class="visually-hidden">
+            Campaign evidence records with test identifier, category, scenario,
+            traceability references, and result status.
+          </caption>
+          <thead>
+            <tr>
+              <th scope="col">Test ID</th>
+              <th scope="col">Category</th>
+              <th scope="col">Scenario</th>
+              <th scope="col">TARA</th>
+              <th scope="col">Requirement</th>
+              <th scope="col">Controls</th>
+              <th scope="col">Expected</th>
+              <th scope="col">Result</th>
+            </tr>
+          </thead>
+          <tbody id="results-body"></tbody>
+        </table>
+      </div>
+
+      <p class="empty-state" id="empty-state" hidden>
+        No tests match the current filters.
+      </p>
+    </section>
+
+    <footer class="page-footer">
+      <p>
+        <strong>BMS Cybersecurity Validation Engineering Lab</strong> &mdash;
+        Harold L. R. Watkins
+      </p>
+      <p class="page-footer__note">
+        Simulation-only research project using synthetic data. Not a production
+        battery management system, not a certified compliance tool, and not
+        connected to any vehicle or energized battery.
+      </p>
+      <p class="page-footer__meta">
+        Evidence loaded <span data-bind="generated_at">&mdash;</span>
+      </p>
+    </footer>
+  </div>
+
+  <!-- Initial loading state, replaced once the first fetch resolves. -->
+  <div id="loading-state" class="loading-state">
+    <div class="loading-state__pulse" aria-hidden="true"></div>
+    <p>Loading campaign evidence&hellip;</p>
+  </div>
+</main>
+
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>

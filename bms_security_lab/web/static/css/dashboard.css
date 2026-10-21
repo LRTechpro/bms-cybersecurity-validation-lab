@@ -1,0 +1,1058 @@
+/* ============================================================================
+   BMS Cybersecurity Validation Lab - dashboard stylesheet
+
+   DESIGN INTENT
+   -------------
+   This reads as automotive test-bench instrumentation, not a generic admin
+   template. The specific choices that create that feel:
+
+     * Deep navy base with a faint grid overlay, like a HUD or scope display.
+     * Status colour is carried on a left edge marker, the way a rack-mounted
+       instrument shows channel state, rather than as filled pill backgrounds.
+     * Hashes, IDs, and digests are always monospace. In a security tool a
+       hash is data to be compared character by character, so it must never
+       be set in a proportional face.
+     * Cyan is reserved for the primary action and live data. Green, amber,
+       and red mean exactly one thing each: pass, attention, failure.
+
+   ACCESSIBILITY
+   -------------
+   Body text sits at or above 7:1 contrast on the base background, and the
+   muted text at or above 4.5:1. Focus rings are a 2px cyan outline with a
+   2px offset and must not be removed: keyboard operation of the filters and
+   the run button depends on them.
+   ========================================================================= */
+
+:root {
+  /* Base surfaces, darkest to lightest */
+  --navy-900: #070d18;
+  --navy-850: #0a1220;
+  --navy-800: #0d1828;
+  --navy-700: #122034;
+  --slate-600: #1b2c44;
+  --slate-500: #24405f;
+
+  /* Text */
+  --text-bright: #eef4fb;
+  --text-body: #c3d2e4;
+  --text-muted: #8da4c0;
+  --text-faint: #6b829f;
+
+  /* Accent and status */
+  --cyan: #22d3ee;
+  --cyan-dim: #0e7490;
+  --green: #34d399;
+  --green-dim: #065f46;
+  --amber: #fbbf24;
+  --amber-dim: #78350f;
+  --red: #f87171;
+  --red-dim: #7f1d1d;
+
+  --border: #1c2d45;
+  --border-bright: #2a4463;
+
+  --mono: "SF Mono", "JetBrains Mono", "Fira Code", Consolas,
+          "Liberation Mono", Menlo, monospace;
+  --sans: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto,
+          "Helvetica Neue", Arial, sans-serif;
+
+  --radius: 4px;
+  --shell-max: 1480px;
+}
+
+*,
+*::before,
+*::after { box-sizing: border-box; }
+
+html { scroll-behavior: smooth; }
+
+body {
+  margin: 0;
+  font-family: var(--sans);
+  font-size: 15px;
+  line-height: 1.6;
+  color: var(--text-body);
+  background-color: var(--navy-900);
+  /* Faint instrument grid. Two repeating gradients, 40px pitch, kept very low
+     contrast so it reads as texture rather than as content. */
+  background-image:
+    linear-gradient(rgba(34, 211, 238, 0.022) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(34, 211, 238, 0.022) 1px, transparent 1px);
+  background-size: 40px 40px;
+  -webkit-font-smoothing: antialiased;
+}
+
+.mono {
+  font-family: var(--mono);
+  font-variant-ligatures: none;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px; height: 1px;
+  padding: 0; margin: -1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Keyboard skip link: hidden until focused. */
+.skip-link {
+  position: absolute;
+  left: -9999px;
+  top: 0;
+  z-index: 100;
+  padding: 0.75rem 1.25rem;
+  background: var(--cyan);
+  color: var(--navy-900);
+  font-weight: 600;
+  text-decoration: none;
+}
+.skip-link:focus { left: 0; }
+
+/* Global focus treatment. Do not remove. */
+:focus-visible {
+  outline: 2px solid var(--cyan);
+  outline-offset: 2px;
+  border-radius: 2px;
+}
+
+/* ===========================================================================
+   SIMULATION BANNER
+   ======================================================================== */
+.sim-banner {
+  display: flex;
+  align-items: center;
+  gap: 0.875rem;
+  padding: 0.625rem 1.5rem;
+  background: linear-gradient(90deg, rgba(251, 191, 36, 0.14), rgba(251, 191, 36, 0.04));
+  border-bottom: 1px solid rgba(251, 191, 36, 0.3);
+}
+
+.sim-banner__tag {
+  flex-shrink: 0;
+  padding: 0.1875rem 0.625rem;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--navy-900);
+  background: var(--amber);
+  border-radius: 2px;
+}
+
+.sim-banner__text {
+  margin: 0;
+  font-size: 0.8125rem;
+  color: #fde9bc;
+}
+.sim-banner__text strong { color: #fff6e0; font-weight: 600; }
+
+/* ===========================================================================
+   MASTHEAD
+   ======================================================================== */
+.masthead {
+  border-bottom: 1px solid var(--border);
+  background: linear-gradient(180deg, var(--navy-850), var(--navy-900));
+}
+
+.masthead__inner {
+  max-width: var(--shell-max);
+  margin: 0 auto;
+  padding: 1.5rem;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  flex-wrap: wrap;
+}
+
+.masthead__identity {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+  min-width: 0;
+}
+
+.masthead__mark {
+  width: 42px;
+  height: 42px;
+  flex-shrink: 0;
+  color: var(--cyan);
+  filter: drop-shadow(0 0 10px rgba(34, 211, 238, 0.35));
+}
+
+.masthead__title {
+  margin: 0;
+  font-size: 1.3125rem;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--text-bright);
+  line-height: 1.2;
+}
+
+.masthead__subtitle {
+  margin: 0.1875rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.masthead__actions {
+  display: flex;
+  gap: 0.75rem;
+  flex-wrap: wrap;
+}
+
+/* ===========================================================================
+   BUTTONS
+   ======================================================================== */
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  padding: 0.5625rem 1.125rem;
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  text-decoration: none;
+  border-radius: var(--radius);
+  border: 1px solid transparent;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+  white-space: nowrap;
+}
+
+.btn--primary {
+  background: var(--cyan);
+  color: var(--navy-900);
+  border-color: var(--cyan);
+}
+.btn--primary:hover:not(:disabled) { background: #67e8f9; border-color: #67e8f9; }
+.btn--primary:disabled { opacity: 0.55; cursor: not-allowed; }
+
+.btn--ghost {
+  background: transparent;
+  color: var(--text-body);
+  border-color: var(--border-bright);
+}
+.btn--ghost:hover { border-color: var(--cyan-dim); color: var(--text-bright); }
+
+.btn--quiet {
+  background: transparent;
+  color: var(--text-muted);
+  border-color: var(--border);
+  padding: 0.5rem 0.875rem;
+}
+.btn--quiet:hover { color: var(--text-bright); border-color: var(--border-bright); }
+
+/* Spinner inside the run button. Hidden until .is-running is applied. */
+.btn__spinner {
+  display: none;
+  width: 13px;
+  height: 13px;
+  border: 2px solid rgba(7, 13, 24, 0.3);
+  border-top-color: var(--navy-900);
+  border-radius: 50%;
+  animation: spin 0.7s linear infinite;
+}
+.btn.is-running .btn__spinner { display: block; }
+
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* Respect reduced-motion preferences across every animation on the page. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+  html { scroll-behavior: auto; }
+}
+
+/* ===========================================================================
+   ACTION STATUS (live region under the masthead)
+   ======================================================================== */
+.action-status {
+  max-width: var(--shell-max);
+  margin: 0 auto;
+  padding: 0 1.5rem;
+}
+.action-status:not(:empty) { padding-bottom: 1rem; }
+
+.action-status__msg {
+  margin: 0;
+  padding: 0.625rem 0.875rem;
+  font-size: 0.8125rem;
+  border-radius: var(--radius);
+  border-left: 3px solid var(--cyan);
+  background: rgba(34, 211, 238, 0.08);
+  color: var(--text-body);
+}
+.action-status__msg--ok { border-left-color: var(--green); background: rgba(52, 211, 153, 0.08); }
+.action-status__msg--err { border-left-color: var(--red); background: rgba(248, 113, 113, 0.08); }
+
+/* ===========================================================================
+   LAYOUT
+   ======================================================================== */
+.layout {
+  max-width: var(--shell-max);
+  margin: 0 auto;
+  padding: 1.75rem 1.5rem 3rem;
+}
+
+.section-heading {
+  margin: 0 0 1rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+/* ===========================================================================
+   EXPLAINER - plain-language introduction
+   ======================================================================== */
+.explainer {
+  padding: 1.25rem 1.5rem;
+  margin-bottom: 1.5rem;
+  background: var(--navy-800);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--cyan);
+  border-radius: var(--radius);
+}
+
+.explainer__heading {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--cyan);
+}
+
+.explainer__body {
+  margin: 0;
+  max-width: 85ch;
+  font-size: 0.9375rem;
+  color: var(--text-body);
+}
+.explainer__body strong { color: var(--text-bright); font-weight: 600; }
+.explainer__body em { color: var(--text-bright); font-style: italic; }
+
+/* ===========================================================================
+   CAMPAIGN BAR
+   ======================================================================== */
+.campaign-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  margin-bottom: 0.625rem;
+}
+
+.campaign-bar__block {
+  flex: 0 1 auto;
+  min-width: 150px;
+  padding: 0.75rem 1.125rem;
+  background: var(--navy-800);
+}
+.campaign-bar__block--grow { flex: 1 1 320px; min-width: 0; }
+.campaign-bar__block--chain { flex: 0 0 auto; }
+
+.campaign-bar__label {
+  display: block;
+  font-size: 0.6875rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-bottom: 0.25rem;
+}
+
+.campaign-bar__value {
+  display: block;
+  font-size: 0.8125rem;
+  color: var(--text-bright);
+}
+
+/* The digest is long. Allow it to wrap by character so it never forces
+   horizontal page scroll on a phone. */
+.campaign-bar__digest {
+  font-size: 0.75rem;
+  color: var(--cyan);
+  word-break: break-all;
+  line-height: 1.45;
+}
+
+.hint {
+  color: var(--text-faint);
+  cursor: help;
+  font-size: 0.8125rem;
+}
+
+/* Chain verification pill. Colour is backed by a word, never colour alone. */
+.chain-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4375rem;
+  padding: 0.3125rem 0.75rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 2px;
+  border: 1px solid transparent;
+}
+.chain-pill::before {
+  content: "";
+  width: 7px; height: 7px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.chain-pill--ok {
+  color: var(--green);
+  background: rgba(52, 211, 153, 0.1);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+.chain-pill--bad {
+  color: var(--red);
+  background: rgba(248, 113, 113, 0.1);
+  border-color: rgba(248, 113, 113, 0.35);
+}
+
+.source-note {
+  margin: 0 0 1.5rem;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+}
+.source-note strong { color: var(--text-muted); font-weight: 600; }
+
+/* ===========================================================================
+   KPI GRID
+   ======================================================================== */
+.kpi-grid { margin-bottom: 1.5rem; }
+
+.kpi-grid__items {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(215px, 1fr));
+  gap: 1px;
+  background: var(--border);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+
+.kpi {
+  position: relative;
+  padding: 1.125rem 1.25rem 1.25rem;
+  background: var(--navy-800);
+}
+
+/* Status colour as a top edge marker, like a channel indicator on a rack
+   instrument. The colour never carries meaning on its own: each card also
+   states its metric in words. */
+.kpi::before {
+  content: "";
+  position: absolute;
+  top: 0; left: 0; right: 0;
+  height: 2px;
+  background: var(--border-bright);
+}
+.kpi--primary::before { background: var(--cyan); }
+.kpi--pass::before    { background: var(--green); }
+.kpi--warn::before    { background: var(--amber); }
+.kpi--error::before   { background: var(--red); }
+.kpi--open::before    { background: var(--amber); }
+.kpi--closed::before  { background: var(--green); }
+
+.kpi__label {
+  margin: 0 0 0.5rem;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+  /* Reserve two lines. "Expected outcomes matched" wraps while its
+     neighbours do not, and without this the numbers in the row sit at
+     different heights, which reads as a layout fault. */
+  min-height: 2.2em;
+  display: flex;
+  align-items: flex-start;
+}
+
+.kpi__value {
+  margin: 0;
+  font-family: var(--mono);
+  font-size: 2.125rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  color: var(--text-bright);
+}
+
+.kpi--primary .kpi__value { color: var(--cyan); }
+.kpi--pass .kpi__value    { color: var(--green); }
+.kpi--closed .kpi__value  { color: var(--green); }
+
+.kpi__of {
+  font-size: 1.25rem;
+  color: var(--text-faint);
+  font-weight: 400;
+}
+
+.kpi__meter {
+  height: 3px;
+  margin: 0.75rem 0 0;
+  background: var(--navy-700);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.kpi__meter-fill {
+  height: 100%;
+  width: 0;
+  background: var(--cyan);
+  border-radius: 2px;
+  transition: width 0.5s ease;
+}
+
+.kpi__note {
+  margin: 0.625rem 0 0;
+  font-size: 0.75rem;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+
+/* ===========================================================================
+   PANELS
+   ======================================================================== */
+.split {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(380px, 1fr));
+  /* align-items: start keeps each panel at its natural height. Stretching
+     them to match the tallest left a large empty block under the shorter
+     one, which read as a rendering fault rather than a design choice. */
+  align-items: start;
+  gap: 1.5rem;
+  margin-bottom: 1.5rem;
+}
+
+.panel {
+  background: var(--navy-800);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.panel:not(.split .panel) { margin-bottom: 1.5rem; }
+
+.panel__head {
+  padding: 1.125rem 1.375rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--navy-850);
+}
+
+.panel__title {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  color: var(--text-bright);
+}
+
+.panel__subtitle {
+  margin: 0.25rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.panel__body { padding: 1.25rem 1.375rem; }
+
+/* ===========================================================================
+   CATEGORY LIST
+   ======================================================================== */
+.category-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0.875rem;
+}
+
+.category-row__head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-bottom: 0.4375rem;
+}
+
+.category-row__name {
+  font-size: 0.8125rem;
+  font-weight: 550;
+  color: var(--text-body);
+}
+
+.category-row__count {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+/* Segmented bar: one segment per status, widths proportional to counts. */
+.category-row__bar {
+  display: flex;
+  height: 7px;
+  gap: 1px;
+  background: var(--navy-700);
+  border-radius: 2px;
+  overflow: hidden;
+}
+.category-row__seg--pass  { background: var(--green); }
+.category-row__seg--fail  { background: var(--amber); }
+.category-row__seg--error { background: var(--red); }
+
+/* ===========================================================================
+   FINDINGS
+   ======================================================================== */
+.finding {
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  overflow: hidden;
+  background: var(--navy-850);
+}
+.finding + .finding { margin-top: 1rem; }
+
+.finding__head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1rem;
+  border-bottom: 1px solid var(--border);
+  flex-wrap: wrap;
+}
+
+.finding__id {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--cyan);
+  font-weight: 600;
+}
+
+.finding__title {
+  margin: 0.1875rem 0 0;
+  font-size: 0.875rem;
+  font-weight: 550;
+  color: var(--text-bright);
+}
+
+.finding__status {
+  flex-shrink: 0;
+  padding: 0.25rem 0.625rem;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  border-radius: 2px;
+  border: 1px solid transparent;
+}
+.finding__status--closed {
+  color: var(--green);
+  background: rgba(52, 211, 153, 0.12);
+  border-color: rgba(52, 211, 153, 0.35);
+}
+.finding__status--open {
+  color: var(--amber);
+  background: rgba(251, 191, 36, 0.12);
+  border-color: rgba(251, 191, 36, 0.35);
+}
+
+/* The three-step lifecycle: detected -> remediated -> retested. */
+.lifecycle {
+  display: flex;
+  align-items: stretch;
+  padding: 1rem;
+  gap: 0;
+  flex-wrap: wrap;
+}
+
+.lifecycle__step {
+  flex: 1 1 140px;
+  min-width: 0;
+  padding: 0 0.875rem;
+  border-left: 2px solid var(--border-bright);
+}
+.lifecycle__step--done { border-left-color: var(--green); }
+.lifecycle__step--fail { border-left-color: var(--amber); }
+
+.lifecycle__label {
+  display: block;
+  font-size: 0.625rem;
+  font-weight: 700;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  margin-bottom: 0.3125rem;
+}
+
+.lifecycle__value {
+  display: block;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--text-bright);
+  word-break: break-all;
+  line-height: 1.5;
+}
+
+.lifecycle__hash {
+  display: block;
+  margin-top: 0.25rem;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+  word-break: break-all;
+}
+
+.finding__footnote {
+  margin: 0;
+  padding: 0.75rem 1rem 1rem;
+  font-size: 0.75rem;
+  color: var(--text-faint);
+  border-top: 1px solid var(--border);
+}
+
+/* ===========================================================================
+   CRYPTO GRID
+   ======================================================================== */
+.crypto-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(265px, 1fr));
+  gap: 1rem;
+}
+
+.crypto-card {
+  padding: 1rem 1.125rem;
+  background: var(--navy-850);
+  border: 1px solid var(--border);
+  border-left: 2px solid var(--cyan);
+  border-radius: var(--radius);
+}
+
+.crypto-card__name {
+  margin: 0 0 0.3125rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-bright);
+}
+
+.crypto-card__module {
+  display: block;
+  margin-bottom: 0.625rem;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--cyan-dim);
+}
+
+.crypto-card__plain {
+  margin: 0 0 0.625rem;
+  font-size: 0.8125rem;
+  color: var(--text-body);
+}
+
+.crypto-card__purpose {
+  margin: 0;
+  padding-top: 0.625rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.75rem;
+  line-height: 1.5;
+  color: var(--text-faint);
+}
+
+/* ===========================================================================
+   FILTERS
+   ======================================================================== */
+.filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.875rem;
+  padding: 1rem 1.375rem;
+  border-bottom: 1px solid var(--border);
+  background: var(--navy-850);
+}
+
+.filters__field {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3125rem;
+  flex: 0 1 190px;
+}
+.filters__field--search { flex: 1 1 290px; }
+.filters__field--action { flex: 0 0 auto; justify-content: flex-end; }
+
+.filters__label {
+  font-size: 0.6875rem;
+  font-weight: 650;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+}
+
+.filters__input {
+  padding: 0.5rem 0.75rem;
+  font-family: var(--sans);
+  font-size: 0.8125rem;
+  color: var(--text-bright);
+  background: var(--navy-900);
+  border: 1px solid var(--border-bright);
+  border-radius: var(--radius);
+  min-width: 0;
+}
+.filters__input::placeholder { color: var(--text-faint); }
+.filters__input:hover { border-color: var(--cyan-dim); }
+
+select.filters__input {
+  cursor: pointer;
+  /* Ensure the native dropdown list is readable on the dark surface in
+     browsers that inherit the control's colours for the popup. */
+  color-scheme: dark;
+}
+
+.filters__count {
+  margin: 0;
+  padding: 0.75rem 1.375rem;
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--text-faint);
+  border-bottom: 1px solid var(--border);
+}
+
+/* ===========================================================================
+   RESULTS TABLE
+   ======================================================================== */
+.table-scroll {
+  overflow-x: auto;
+  /* Momentum scrolling on iOS for the horizontally scrollable table. */
+  -webkit-overflow-scrolling: touch;
+}
+
+.results {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.8125rem;
+}
+
+.results thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  padding: 0.6875rem 0.875rem;
+  text-align: left;
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-faint);
+  background: var(--navy-700);
+  border-bottom: 1px solid var(--border-bright);
+  white-space: nowrap;
+}
+
+.results tbody tr {
+  border-bottom: 1px solid var(--border);
+}
+.results tbody tr:hover { background: var(--navy-700); }
+
+.results td {
+  padding: 0.6875rem 0.875rem;
+  vertical-align: top;
+  color: var(--text-body);
+}
+
+.cell-id {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--cyan);
+  white-space: nowrap;
+}
+
+.cell-mono {
+  font-family: var(--mono);
+  font-size: 0.75rem;
+  color: var(--text-muted);
+  white-space: nowrap;
+}
+
+.cell-category { white-space: nowrap; }
+
+.cell-scenario {
+  min-width: 250px;
+  color: var(--text-body);
+}
+
+.cell-controls {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+  white-space: nowrap;
+}
+
+/* Status chip. Always shows the status word, so meaning never depends on
+   colour alone. */
+.status-chip {
+  display: inline-block;
+  padding: 0.1875rem 0.5rem;
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  border-radius: 2px;
+  border: 1px solid transparent;
+  white-space: nowrap;
+}
+.status-chip--pass {
+  color: var(--green);
+  background: rgba(52, 211, 153, 0.1);
+  border-color: rgba(52, 211, 153, 0.3);
+}
+.status-chip--fail {
+  color: var(--amber);
+  background: rgba(251, 191, 36, 0.1);
+  border-color: rgba(251, 191, 36, 0.3);
+}
+.status-chip--error {
+  color: var(--red);
+  background: rgba(248, 113, 113, 0.1);
+  border-color: rgba(248, 113, 113, 0.3);
+}
+
+/* Marks a row whose designed expectation was a FAIL or ERROR, so a reader
+   does not mistake an intentional negative test for a real defect. */
+.by-design {
+  display: block;
+  margin-top: 0.25rem;
+  font-size: 0.6875rem;
+  color: var(--text-faint);
+  font-style: italic;
+}
+
+.empty-state {
+  margin: 0;
+  padding: 2.5rem 1.375rem;
+  text-align: center;
+  color: var(--text-faint);
+  font-size: 0.875rem;
+}
+
+/* ===========================================================================
+   ERROR PANEL AND LOADING
+   ======================================================================== */
+.error-panel {
+  padding: 1.5rem;
+  margin-bottom: 1.5rem;
+  background: rgba(248, 113, 113, 0.07);
+  border: 1px solid rgba(248, 113, 113, 0.3);
+  border-left: 3px solid var(--red);
+  border-radius: var(--radius);
+}
+
+.error-panel__title {
+  margin: 0 0 0.5rem;
+  font-size: 1rem;
+  font-weight: 650;
+  color: var(--red);
+}
+
+.error-panel__message { margin: 0; color: var(--text-body); font-size: 0.875rem; }
+
+.error-panel__hint {
+  margin: 0.625rem 0 0;
+  font-size: 0.8125rem;
+  color: var(--text-muted);
+}
+
+.loading-state {
+  padding: 4rem 1.5rem;
+  text-align: center;
+  color: var(--text-faint);
+}
+
+.loading-state__pulse {
+  width: 28px;
+  height: 28px;
+  margin: 0 auto 1rem;
+  border: 2px solid var(--border-bright);
+  border-top-color: var(--cyan);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+
+/* ===========================================================================
+   FOOTER
+   ======================================================================== */
+.page-footer {
+  margin-top: 2.5rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid var(--border);
+  font-size: 0.8125rem;
+  color: var(--text-faint);
+}
+.page-footer p { margin: 0 0 0.375rem; }
+.page-footer strong { color: var(--text-muted); }
+
+.page-footer__note {
+  max-width: 80ch;
+  font-size: 0.75rem;
+  line-height: 1.55;
+}
+
+.page-footer__meta {
+  font-family: var(--mono);
+  font-size: 0.6875rem;
+  color: var(--border-bright);
+}
+
+/* ===========================================================================
+   RESPONSIVE
+   ======================================================================== */
+@media (max-width: 860px) {
+  .masthead__inner { padding: 1.25rem; }
+  .masthead__actions { width: 100%; }
+  .masthead__actions .btn { flex: 1 1 auto; }
+  .layout { padding: 1.25rem 1rem 2.5rem; }
+  .action-status { padding: 0 1rem; }
+  .split { grid-template-columns: 1fr; gap: 1.25rem; }
+  .filters { padding: 1rem; }
+  .filters__field { flex: 1 1 100%; }
+  .panel__head, .panel__body { padding-left: 1rem; padding-right: 1rem; }
+  .filters__count { padding-left: 1rem; padding-right: 1rem; }
+}
+
+@media (max-width: 560px) {
+  body { font-size: 14px; }
+  .sim-banner { flex-direction: column; align-items: flex-start; gap: 0.5rem; padding: 0.75rem 1rem; }
+  .masthead__title { font-size: 1.125rem; }
+  .masthead__mark { width: 34px; height: 34px; }
+  .kpi-grid__items { grid-template-columns: 1fr; }
+  .kpi__value { font-size: 1.875rem; }
+  .campaign-bar__block { flex: 1 1 100%; min-width: 0; }
+  .explainer { padding: 1rem; }
+  .crypto-grid { grid-template-columns: 1fr; }
+  .lifecycle__step { flex: 1 1 100%; margin-bottom: 0.875rem; }
+}
+
+/* ===========================================================================
+   PRINT - produces a clean evidence handout
+   ======================================================================== */
+@media print {
+  body { background: #fff; color: #000; }
+  .masthead__actions, .filters, .skip-link, .action-status { display: none; }
+  .panel, .kpi, .campaign-bar__block { background: #fff; border-color: #999; }
+  .results thead th { position: static; background: #eee; color: #000; }
+  .kpi__value, .masthead__title, .panel__title { color: #000; }
+}

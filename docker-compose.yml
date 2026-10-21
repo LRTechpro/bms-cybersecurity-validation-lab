@@ -1,0 +1,93 @@
+# =============================================================================
+# BMS Cybersecurity Validation Lab - Docker Compose
+#
+# One command to build the image, start the dashboard, and attach a persistent
+# evidence volume:
+#
+#     docker compose up --build
+#
+# Then open http://localhost:8085
+#
+# WHY PORT 8085 ON THE HOST
+# -------------------------
+# The container always listens on 8080. The host port is mapped to 8085 so this
+# project does not collide with the many other development tools that claim
+# 8080. Change the left-hand number only; the right-hand 8080 must match the
+# port the application and the health check use.
+# =============================================================================
+
+services:
+  dashboard:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: bms-validation-lab:1.0
+    container_name: bms-validation-dashboard
+
+    ports:
+      # host:container
+      - "8085:8080"
+
+    environment:
+      # Where the application reads and writes campaign evidence. This must
+      # match the volume mount path below.
+      BMS_EVIDENCE_DIR: /evidence
+
+    volumes:
+      # A named volume, not a bind mount. Campaign evidence survives
+      # `docker compose down` and container replacement; it is removed only by
+      # `docker compose down --volumes`.
+      - bms_evidence:/evidence
+
+    # Compose-level health check. This duplicates the Dockerfile HEALTHCHECK on
+    # purpose: it makes the status visible in `docker compose ps` and lets
+    # other services depend on this one being genuinely ready.
+    # Uses the Python interpreter already in the image rather than curl, which
+    # this image deliberately does not install.
+    healthcheck:
+      test: ["CMD", "python", "-c", "import sys,urllib.request;sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8080/api/health',timeout=4).status==200 else 1)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+    # Restart on failure, but not after an explicit stop.
+    restart: unless-stopped
+
+    # --- Runtime hardening -------------------------------------------------
+    # Matches the Kubernetes securityContext in k8s/deployment.yaml so the two
+    # environments behave the same way.
+
+    # Block privilege escalation (setuid binaries, file capabilities).
+    security_opt:
+      - no-new-privileges:true
+
+    # Drop every Linux capability. A web application serving on an unprivileged
+    # port needs none of them.
+    cap_drop:
+      - ALL
+
+    # The image's filesystem is read-only at runtime. Only the paths listed
+    # under volumes and tmpfs are writable, so a compromised process cannot
+    # modify the application code it is running.
+    read_only: true
+
+    # Small writable scratch areas that a read-only root filesystem still
+    # requires. noexec and nosuid prevent them being used to stage a payload.
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+
+    # Resource limits. Without these a runaway process can exhaust the host.
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 512M
+        reservations:
+          cpus: "0.25"
+          memory: 128M
+
+volumes:
+  # Named volume holding campaign evidence between runs.
+  bms_evidence:
+    name: bms_evidence

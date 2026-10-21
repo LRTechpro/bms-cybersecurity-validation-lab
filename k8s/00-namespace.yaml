@@ -1,0 +1,23 @@
+# Namespace for every object in this project.
+#
+# A dedicated namespace keeps the lab isolated from anything else on the
+# cluster and makes cleanup a single command:
+#
+#     kubectl delete namespace bms-lab
+#
+# The Pod Security Admission labels below are enforced by the cluster itself,
+# not by the Deployment. Even if a future manifest in this namespace forgot its
+# securityContext, the "restricted" policy would refuse to admit a pod that
+# runs as root, escalates privileges, or keeps Linux capabilities.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: bms-lab
+  labels:
+    app.kubernetes.io/name: bms-validation-lab
+    app.kubernetes.io/part-of: bms-cybersecurity-validation-lab
+    # Pod Security Standards: reject anything that is not "restricted".
+    pod-security.kubernetes.io/enforce: restricted
+    pod-security.kubernetes.io/enforce-version: latest
+    pod-security.kubernetes.io/audit: restricted
+    pod-security.kubernetes.io/warn: restricted

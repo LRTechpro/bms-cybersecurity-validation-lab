@@ -1,0 +1,37 @@
+# PersistentVolumeClaim for campaign evidence.
+#
+# WHY THIS EXISTS
+# ---------------
+# The container's root filesystem is read-only, and pods are replaceable by
+# design. Without a persistent volume, every evidence chain would be lost the
+# moment the pod restarted. This claim gives the dashboard and the campaign Job
+# a shared, durable place to keep evidence.
+#
+# ACCESS MODE
+# -----------
+# ReadWriteOnce means the volume is mounted read-write by a single NODE. On
+# Docker Desktop that is the only node, so the dashboard Deployment and the
+# campaign Job can both use it. On a multi-node cluster you would need either
+# ReadWriteMany with a suitable storage class, or you would keep both workloads
+# pinned to one node.
+#
+# STORAGE CLASS
+# -------------
+# Left unset on purpose, so the cluster's default class is used. On Docker
+# Desktop that is "hostpath", which provisions immediately.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: bms-evidence
+  namespace: bms-lab
+  labels:
+    app.kubernetes.io/name: bms-validation-lab
+    app.kubernetes.io/component: storage
+spec:
+  accessModes:
+    - ReadWriteOnce
+  resources:
+    requests:
+      # Evidence for a 54-case campaign is well under 1 MB. 256Mi is generous
+      # headroom and still the smallest practical request on most clusters.
+      storage: 256Mi

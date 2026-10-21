@@ -17,3 +17,10 @@ python_framework/
 
 # Runtime campaign output (committed capstone evidence is the released record)
 bms_security_lab/evidence/runs/
+
+# Campaign run lock (created and removed by the dashboard run endpoint)
+campaign.lock
+bms_security_lab/evidence/**/campaign.lock
+
+# Playwright / local tooling
+.playwright/
