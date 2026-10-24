@@ -11,6 +11,36 @@ and Kubernetes delivery.
 
 ---
 
+## Running in Docker Desktop
+
+These screenshots capture the BMS lab running locally on October 24, 2026.
+
+### Running container and port mapping
+
+Docker Desktop shows `bms-validation-dashboard` running from
+`bms-validation-lab:1.0`, with host port `8085` mapped to container port `8080`.
+
+![BMS container running in Docker Desktop with port mapping 8085 to 8080](screenshots/06-docker-desktop-running.png)
+
+### Container logs and health checks
+
+The container detail view shows Gunicorn listening on port `8080`, successful
+`GET /api/health` responses with HTTP `200`, and successful dashboard and
+evidence API requests.
+
+![Running BMS container logs showing successful health checks and dashboard requests](screenshots/07-container-logs-health-check.png)
+
+### Live dashboard served by the container
+
+The browser at `http://localhost:8085` shows 54 of 54 cases completed, 54
+expected outcomes matched, zero unexpected outcomes, and a verified evidence
+chain. The one isolated error case is a deliberate crash test; the finding
+workflow shows zero open findings and one closed finding.
+
+![Live BMS dashboard at localhost port 8085 with campaign results and verified evidence chain](screenshots/08-live-bms-dashboard.png)
+
+---
+
 ## The problem this solves
 
 A modern electric vehicle's battery management system (BMS) decides when to
